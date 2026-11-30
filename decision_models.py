@@ -42,8 +42,19 @@ class TradeOffer(StrictModel):
     offered_item_id: str = Field(min_length=1)
     offered_quantity: int = Field(gt=0)
 
-    requested_item_id: str = Field(min_length=1)
-    requested_quantity: int = Field(gt=0)
+    requested_item_id: str = Field(
+        min_length=1,
+        description=(
+            "Payment item for barter. Ignored when requested_quantity "
+            "is zero; for a gift, use offered_item_id as a placeholder."
+        ),
+    )
+    requested_quantity: int = Field(
+        ge=0,
+        description=(
+            "Payment quantity. Zero means a gift with no return payment."
+        ),
+    )
 
 
 class AgentState(StrictModel):
@@ -93,8 +104,19 @@ class ProposeTradeAction(Action):
     partner_id: str = Field(min_length=1)
     offered_item_id: str = Field(min_length=1)
     offered_quantity: int = Field(gt=0)
-    requested_item_id: str = Field(min_length=1)
-    requested_quantity: int = Field(gt=0)
+    requested_item_id: str = Field(
+        min_length=1,
+        description=(
+            "Payment item for barter. Ignored when requested_quantity "
+            "is zero; for a gift, use offered_item_id as a placeholder."
+        ),
+    )
+    requested_quantity: int = Field(
+        ge=0,
+        description=(
+            "Payment quantity. Zero means a gift with no return payment."
+        ),
+    )
 
 
 class RespondToTradeAction(Action):
@@ -138,11 +160,7 @@ def item_quantity(
 
 
 def build_decision_schema(state: AgentState) -> dict[str, object]:
-    """Expose action choices available in this observation.
-
-    This schema narrows the choices, but validate_decision must still
-    check partner/item combinations and available quantities.
-    """
+    """Expose available actions, including gifts without payment."""
     actions = [_action_schema("wait")]
 
     incoming_offer_ids = sorted(
@@ -166,12 +184,12 @@ def build_decision_schema(state: AgentState) -> dict[str, object]:
         agent
         for agent in state.known_agents
         if agent.id != state.agent_id
-        and any(item.quantity > 0 for item in agent.inventory)
     ]
 
     if offered_ids and partners and not incoming_offer_ids:
         requested_ids = sorted(
-            {
+            set(offered_ids)
+            | {
                 item.item_id
                 for agent in partners
                 for item in agent.inventory
@@ -190,12 +208,27 @@ def build_decision_schema(state: AgentState) -> dict[str, object]:
                     "type": "string",
                     "enum": offered_ids,
                 },
-                offered_quantity={"type": "integer", "minimum": 1},
+                offered_quantity={
+                    "type": "integer",
+                    "minimum": 1,
+                },
                 requested_item_id={
                     "type": "string",
                     "enum": requested_ids,
+                    "description": (
+                        "For barter, the payment item. For a gift, "
+                        "use offered_item_id as a placeholder; "
+                        "this field is ignored."
+                    ),
                 },
-                requested_quantity={"type": "integer", "minimum": 1},
+                requested_quantity={
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": (
+                        "Zero means a gift with no payment. A positive "
+                        "quantity means barter."
+                    ),
+                },
             )
         )
 
@@ -290,16 +323,17 @@ def validate_decision(
                 "The offered quantity exceeds the agent's inventory."
             )
 
-        available = item_quantity(
-            partner.inventory,
-            action.requested_item_id,
-        )
-
-        if action.requested_quantity > available:
-            raise ValueError(
-                "The requested quantity exceeds the partner's "
-                "observed inventory."
+        if action.requested_quantity > 0:
+            available = item_quantity(
+                partner.inventory,
+                action.requested_item_id,
             )
+
+            if action.requested_quantity > available:
+                raise ValueError(
+                    "The requested quantity exceeds the partner's "
+                    "observed inventory."
+                )
 
         return
 
@@ -326,16 +360,18 @@ def validate_decision(
         if not action.accept:
             return
 
-        available = item_quantity(
-            state.inventory,
-            offer.requested_item_id,
-        )
-
-        if offer.requested_quantity > available:
-            raise ValueError(
-                "The agent lacks the goods required to accept."
+        if offer.requested_quantity > 0:
+            available = item_quantity(
+                state.inventory,
+                offer.requested_item_id,
             )
 
+            if offer.requested_quantity > available:
+                raise ValueError(
+                    "The agent lacks the goods required to accept."
+                )
+
+        # Gifts require no payment from the recipient.
         # The initiator's current goods are checked by Unreal.
         return
 

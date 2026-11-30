@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/static/decisions.css">
 </head>
 <body>
-  <header class="site-header">
+  <header class="site-header" style="display: none;">
     <a class="brand" href="/">Tiresias</a>
     <div class="connection" aria-live="polite">
       <span id="connection-dot" class="connection-dot"></span>
@@ -17,17 +17,34 @@
 
   <main>
     <section class="intro">
-      <p class="eyebrow">Live decision log</p>
       <h1>Bot conversations</h1>
-      <p>Requests and responses passing through <code>POST /decision</code>.</p>
     </section>
 
-    <section id="history" class="history" aria-live="polite" aria-busy="true">
-      <div class="state-card">
-        <div class="spinner" aria-hidden="true"></div>
-        <p>Loading conversations…</p>
-      </div>
-    </section>
+    <div class="dashboard">
+      <aside class="inventory-panel" aria-label="NPC inventories">
+        <div class="inventory-heading">
+          <div>
+            <p class="eyebrow">Live view</p>
+            <h2>Inventories</h2>
+          </div>
+          <span id="inventory-live" class="inventory-live">Waiting</span>
+        </div>
+        <nav id="agent-list" class="agent-list" aria-label="Choose an NPC">
+          <p class="inventory-empty">Waiting for NPC data…</p>
+        </nav>
+        <section id="selected-inventory" class="selected-inventory" aria-live="polite">
+          <h3>Select an NPC</h3>
+          <p>Inventories appear as agents send decisions.</p>
+        </section>
+      </aside>
+
+      <section id="history" class="history" aria-live="polite" aria-busy="true">
+        <div class="state-card">
+          <div class="spinner" aria-hidden="true"></div>
+          <p>Loading conversations…</p>
+        </div>
+      </section>
+    </div>
   </main>
 
   <template id="empty-state">

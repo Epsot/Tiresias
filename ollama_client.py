@@ -96,8 +96,25 @@ async def decide(state: AgentState, model: str | None = None) -> tuple[str, Agen
     """Ask Ollama to choose an action for the supplied agent state."""
     decision_schema = build_decision_schema(state)
     prompt = (
-        "Choose the best action for this agent from the actions allowed by the provided "
-        "JSON schema. Return only valid JSON. Use wait if no useful action is feasible.\n\n"
+        "Choose the best action for this agent from the actions allowed "
+        "by the provided JSON schema. Return only valid JSON. "
+        "Use wait if no useful action is feasible.\n\n"
+        "Trade and gift rules:\n"
+        "- offered_quantity must be positive.\n"
+        "- requested_quantity must be zero or positive.\n"
+        "- A positive requested_quantity means barter: the proposer "
+        "gives the offered goods and receives the requested goods.\n"
+        "- requested_quantity of zero means a gift: the proposer "
+        "gives the offered goods and receives nothing in return.\n"
+        "- When proposing a gift, set requested_quantity to 0 and "
+        "requested_item_id to the same value as offered_item_id. "
+        "That item ID is only a placeholder, not a payment.\n"
+        "- You may propose a gift if it suits your goals and situation; "
+        "you are not required to give gifts.\n"
+        "- Recipients independently choose whether to accept or reject "
+        "both barter offers and gifts.\n"
+        "- Reasons are display-only. Unreal validates and executes "
+        "gameplay actions.\n\n"
         f"Agent state:\n{state.model_dump_json(indent=2)}"
     )
 
@@ -109,27 +126,119 @@ async def decide(state: AgentState, model: str | None = None) -> tuple[str, Agen
             f"{json.dumps(trade_history, indent=2)}"
         )
     
-    if any(
-        offer.recipient_id == state.agent_id
-        and offer.initiator_id != state.agent_id
+    incoming_offers = [
+        offer
         for offer in state.pending_offers
-    ):
+        if offer.recipient_id == state.agent_id
+        and offer.initiator_id != state.agent_id
+    ]
+
+    if incoming_offers:
+        recipient_views = []
+
+        for offer in incoming_offers:
+            is_gift = offer.requested_quantity == 0
+
+            recipient_views.append(
+                {
+                    "offer_id": offer.offer_id,
+                    "from_agent": offer.initiator_id,
+                    "type": "gift" if is_gift else "barter",
+                    "you_receive": {
+                        "item_id": offer.offered_item_id,
+                        "quantity": offer.offered_quantity,
+                    },
+                    "you_give": (
+                        []
+                        if is_gift
+                        else [
+                            {
+                                "item_id": offer.requested_item_id,
+                                "quantity": offer.requested_quantity,
+                            }
+                        ]
+                    ),
+                    "payment_required": not is_gift,
+                    "recipient_summary": (
+                        f"You receive {offer.offered_quantity} "
+                        f"{offer.offered_item_id}. "
+                        "You give NOTHING. This is a gift."
+                        if is_gift
+                        else (
+                            f"You receive {offer.offered_quantity} "
+                            f"{offer.offered_item_id}. "
+                            f"You must give {offer.requested_quantity} "
+                            f"{offer.requested_item_id}. "
+                            "This is barter, NOT a gift."
+                        )
+                    ),
+                }
+            )
+
         prompt += (
-            "\n\nIncoming offers:\n"
-            "- The initiator offers you the offered item and quantity in exchange "
-            "for your requested item and quantity.\n"
-            "- Decide independently whether the trade suits your current needs, "
-            "inventory, goals, and relevant memories.\n"
-            "- Write a brief, natural in-character reason, as if speaking to the "
-            "other trader. You do not need to repeat the items or quantities.\n"
-            "- If you mention the goods, accurately distinguish what you would "
-            "receive from what you would give. Do not invent extra goods.\n"
-            "- Past dealings may influence your decision but do not dictate it.\n"
-            "Use respond_to_trade with the exact offer_id and a JSON "
-            "boolean accept: true to accept, false to reject. "
-            "Do not propose a replacement trade. "
-            "Use wait only if you cannot make a valid decision. "
-            "Your reason is display-only; Unreal executes the trade."
+            "\n\nIncoming offers, from YOUR recipient perspective:\n"
+            f"{json.dumps(recipient_views, indent=2)}\n\n"
+            "Response rules:\n"
+            "- you_receive lists the goods you would receive.\n"
+            "- you_give lists the goods you would pay. An empty list "
+            "means you pay NOTHING: this is a gift.\n"
+            "- For gifts, ignore requested_item_id in the original "
+            "offer. It is only a placeholder, not additional goods "
+            "received or payment owed.\n"
+            "- Decide independently whether to accept or reject based "
+            "on your needs, inventory, goals, and relevant memories. "
+            "A gift does not require automatic acceptance.\n"
+            "- Write a brief, natural in-character reason, as if "
+            "speaking to the other trader. Do not use a fixed template. "
+            "You do not need to repeat the items or quantities.\n"
+            "- If you mention goods, distinguish what you receive "
+            "from what you give. Do not invent extra goods, debts, "
+            "or future obligations.\n"
+            "- Past dealings may influence your decision but do not "
+            "dictate it. Past accepted decisions do not prove that "
+            "an exchange completed.\n"
+            "- Use respond_to_trade with the exact offer_id and a JSON "
+            "boolean accept: true to accept, false to reject.\n"
+            "- Do not propose a replacement trade. Use wait only if "
+            "you cannot make a valid decision.\n"
+            "- Your reason is display-only; Unreal executes the "
+            "accepted transfer."
+            "- Only describe an offer as a gift, free, or requiring "
+            "nothing in return when payment_required is false. "
+            "If payment_required is true, accepting requires you to "
+            "pay the listed goods, even if you consider it generous.\n"
+        )
+        
+    if not incoming_offers:
+        prompt += (
+            "\n\nDialogue style when proposing an offer:\n"
+            "- Write the reason as a short, natural line spoken "
+            "directly to the other NPC, not as an explanation "
+            "to an observer.\n"
+            "- Use your own voice. Avoid transaction reports, "
+            "formal analysis, and fixed templates.\n"
+            "- Benefit can include helping another agent, not only "
+            "receiving goods immediately.\n"
+            "- Consider a small gift when you have spare stock and "
+            "another agent has a plausible use for it, especially "
+            "when they lack that item. Missing an item alone does "
+            "not prove they need it.\n"
+            "- Balance generosity against your own supplies and "
+            "goals. Barter or wait may still be better choices.\n"
+            "- A gift has requested_quantity set to 0. A positive "
+            "requested_quantity is barter, even if generous.\n"
+            "- For barter, make it clear what you are offering "
+            "and what you want in return, using conversational "
+            "language rather than field names.\n"
+            "- You may briefly explain your motivation when it "
+            "fits your current situation, but do not invent "
+            "past events or relationships.\n"
+            "- Keep the dialogue consistent with the exact items "
+            "and quantities in your structured action.\n"
+            "- This is an offer, not a completed exchange. "
+            "Do not speak as though the recipient already accepted.\n"
+            "- These dialogue instructions do not require you "
+            "to propose an offer; wait remains allowed."
         )
 
     last_error: ValueError | None = None

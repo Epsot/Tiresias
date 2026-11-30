@@ -1,17 +1,26 @@
 :root {
   font-family: system-ui, sans-serif;
-  background: #111;
-  color: #eee;
+  color-scheme: light;
+  background: #f3f5ec;
+  color: #26382c;
 }
 
 body {
+  min-height: 100vh;
   margin: 0;
+  background:
+    radial-gradient(ellipse at 50% 0, rgb(208 220 184 / 45%), transparent 34rem),
+    #f3f5ec;
 }
 
 main {
   max-width: 720px;
-  margin: 2rem auto;
-  padding: 0 1rem;
+  margin: 3rem auto;
+  padding: 2rem;
+  border: 1px solid #dfe5d6;
+  border-radius: 1rem;
+  background: rgb(255 255 250 / 90%);
+  box-shadow: 0 1rem 3rem rgb(54 72 46 / 8%);
 }
 
 textarea,
@@ -19,15 +28,26 @@ input,
 button {
   font: inherit;
   width: 100%;
+}
+
+textarea,
+input {
   box-sizing: border-box;
 }
 
 textarea,
 input {
-  background: #1c1c1c;
-  color: #eee;
-  border: 1px solid #444;
-  padding: 0.6rem;
+  border: 1px solid #cbd5c3;
+  border-radius: 0.55rem;
+  background: #fffefa;
+  color: #26382c;
+  padding: 0.7rem 0.75rem;
+}
+
+textarea:focus,
+input:focus {
+  border-color: #66845d;
+  outline: 3px solid rgb(102 132 93 / 20%);
 }
 
 textarea {
@@ -37,37 +57,90 @@ textarea {
 
 #system-prompt {
   min-height: 5rem;
-  color: #bbb;
+  background: #f2f4ec;
+  color: #5f6e5c;
 }
 
 label {
   display: block;
   margin: 1rem 0 0.35rem;
+  color: #435943;
+  font-size: 0.92rem;
+  font-weight: 600;
 }
 
 button {
   margin-top: 1rem;
   padding: 0.7rem;
+  border: 1px solid #3c6348;
+  border-radius: 0.55rem;
+  background: #426d4e;
+  color: #fffefa;
   cursor: pointer;
+  font-weight: 650;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+button:hover {
+  background: #355a40;
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 3px solid rgb(102 132 93 / 35%);
+  outline-offset: 3px;
 }
 
 #reply {
   white-space: pre-wrap;
-  background: #1c1c1c;
-  border: 1px solid #444;
+  background: #eef2e7;
+  border: 1px solid #d8e1cf;
+  border-radius: 0.65rem;
   padding: 1rem;
   min-height: 6rem;
+  color: #304332;
+  line-height: 1.55;
 }
 
 .meta {
-  color: #9ad;
+  color: #64745d;
   font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .error {
-  color: #f88;
+  color: #a44937;
 }
 
 a {
-  color: #9ad;
+  color: #426d4e;
+  text-underline-offset: 0.15em;
+}
+
+a:hover {
+  color: #2f5239;
+}
+
+code {
+  padding: 0.12rem 0.35rem;
+  border-radius: 0.3rem;
+  background: #e8edde;
+  color: #486044;
+}
+
+@media (max-width: 600px) {
+  main {
+    margin: 1rem;
+    padding: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
 }
